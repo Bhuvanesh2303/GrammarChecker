@@ -1,0 +1,11 @@
+# Grammar Checker — Dependency Parsing NLP
+# Install all dependencies with: pip install -r requirements.txt
+
+# spaCy — NLP library for tokenization, POS tagging, and dependency parsing
+spacy>=3.7,<4.0
+
+# pyspellchecker — Lightweight pure-Python spell checker (no model download)
+pyspellchecker>=0.8
+
+# After installing, download the English language model:
+# python -m spacy download en_core_web_sm

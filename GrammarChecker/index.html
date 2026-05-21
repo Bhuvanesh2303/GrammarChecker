@@ -1,0 +1,1247 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Grammar Checker — Dependency Parsing NLP</title>
+    <meta name="description"
+        content="Interactive NLP app that performs grammar checking using spaCy dependency parsing. Visualizes tokenization, POS tagging, and dependency relationships." />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
+        rel="stylesheet" />
+    <style>
+        /* ═══════════════════════════════════════════════════════════
+       DESIGN TOKENS & RESET
+    ═══════════════════════════════════════════════════════════ */
+        :root {
+            --bg: #0f1117;
+            --surface: #181c27;
+            --surface2: #1e2435;
+            --border: #2a3048;
+            --accent: #6c63ff;
+            --accent2: #a78bfa;
+            --accent-glow: rgba(108, 99, 255, 0.25);
+            --green: #22c55e;
+            --green-bg: rgba(34, 197, 94, 0.12);
+            --red: #f87171;
+            --red-bg: rgba(248, 113, 113, 0.12);
+            --yellow: #fbbf24;
+            --yellow-bg: rgba(251, 191, 36, 0.12);
+            --blue: #38bdf8;
+            --blue-bg: rgba(56, 189, 248, 0.12);
+            --text: #e2e8f0;
+            --text-dim: #94a3b8;
+            --text-muted: #64748b;
+            --radius: 14px;
+            --radius-sm: 8px;
+            --shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       ANIMATED BACKGROUND
+    ═══════════════════════════════════════════════════════════ */
+        .bg-orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            opacity: 0.07;
+            pointer-events: none;
+            z-index: 0;
+            animation: float 12s ease-in-out infinite;
+        }
+
+        .bg-orb.o1 {
+            width: 600px;
+            height: 600px;
+            background: var(--accent);
+            top: -200px;
+            left: -200px;
+        }
+
+        .bg-orb.o2 {
+            width: 400px;
+            height: 400px;
+            background: #ec4899;
+            bottom: -100px;
+            right: -100px;
+            animation-delay: -6s;
+        }
+
+        @keyframes float {
+
+            0%,
+            100% {
+                transform: translateY(0)
+            }
+
+            50% {
+                transform: translateY(-30px)
+            }
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       LAYOUT
+    ═══════════════════════════════════════════════════════════ */
+        .container {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 0 24px 64px;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       HEADER
+    ═══════════════════════════════════════════════════════════ */
+        header {
+            text-align: center;
+            padding: 56px 0 40px;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(108, 99, 255, 0.15);
+            border: 1px solid rgba(108, 99, 255, 0.3);
+            color: var(--accent2);
+            padding: 6px 16px;
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 20px;
+        }
+
+        .badge svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        h1 {
+            font-size: clamp(2rem, 5vw, 3rem);
+            font-weight: 800;
+            background: linear-gradient(135deg, #fff 30%, var(--accent2));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 14px;
+            line-height: 1.1;
+        }
+
+        .subtitle {
+            color: var(--text-dim);
+            font-size: 1rem;
+            max-width: 560px;
+            margin: 0 auto;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       CARDS
+    ═══════════════════════════════════════════════════════════ */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 28px 32px;
+            margin-bottom: 24px;
+            box-shadow: var(--shadow);
+            transition: border-color 0.3s;
+        }
+
+        .card:hover {
+            border-color: rgba(108, 99, 255, 0.3);
+        }
+
+        .card-title {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--accent2);
+            margin-bottom: 20px;
+        }
+
+        .card-title .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent);
+            box-shadow: 0 0 8px var(--accent);
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       THEORY SECTION
+    ═══════════════════════════════════════════════════════════ */
+        .theory-def {
+            background: var(--surface2);
+            border-left: 3px solid var(--accent);
+            border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+            padding: 20px 24px;
+            margin-bottom: 24px;
+            font-size: 0.95rem;
+            color: var(--text-dim);
+            font-style: italic;
+        }
+
+        .steps-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .step-card {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 18px;
+            transition: transform 0.25s, border-color 0.25s;
+        }
+
+        .step-card:hover {
+            transform: translateY(-3px);
+            border-color: var(--accent);
+        }
+
+        .step-num {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .step-title {
+            font-weight: 600;
+            font-size: 0.9rem;
+            margin-bottom: 4px;
+        }
+
+        .step-desc {
+            font-size: 0.8rem;
+            color: var(--text-dim);
+        }
+
+        .example-box {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 18px 24px;
+        }
+
+        .example-box h4 {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+
+        .ex-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 8px;
+            font-size: 0.9rem;
+        }
+
+        .ex-word {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+            color: var(--blue);
+        }
+
+        .ex-arrow {
+            color: var(--text-muted);
+        }
+
+        .ex-label {
+            background: rgba(108, 99, 255, 0.15);
+            color: var(--accent2);
+            padding: 2px 10px;
+            border-radius: 100px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       INPUT SECTION
+    ═══════════════════════════════════════════════════════════ */
+        .input-row {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+        }
+
+        .input-wrap {
+            flex: 1;
+            position: relative;
+        }
+
+        textarea#sentence {
+            width: 100%;
+            background: var(--surface2);
+            border: 1.5px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 16px 18px;
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            font-size: 1rem;
+            resize: vertical;
+            min-height: 56px;
+            max-height: 120px;
+            transition: border-color 0.25s, box-shadow 0.25s;
+            outline: none;
+        }
+
+        textarea#sentence:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px var(--accent-glow);
+        }
+
+        .try-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+
+        .try-pill {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+            padding: 5px 14px;
+            border-radius: 100px;
+            font-size: 0.78rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .try-pill:hover {
+            border-color: var(--accent);
+            color: var(--accent2);
+            background: rgba(108, 99, 255, 0.1);
+        }
+
+        #analyze-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: linear-gradient(135deg, var(--accent), #8b5cf6);
+            color: #fff;
+            border: none;
+            border-radius: var(--radius-sm);
+            padding: 14px 28px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            white-space: nowrap;
+            box-shadow: 0 4px 20px rgba(108, 99, 255, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s, opacity 0.2s;
+        }
+
+        #analyze-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 28px rgba(108, 99, 255, 0.5);
+        }
+
+        #analyze-btn:active {
+            transform: translateY(0);
+        }
+
+        #analyze-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+            display: none;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       RESULTS (hidden until analyzed)
+    ═══════════════════════════════════════════════════════════ */
+        #results {
+            display: none;
+            animation: fadeUp 0.5s ease;
+        }
+
+        @keyframes fadeUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       TOKENIZATION — CHIPS
+    ═══════════════════════════════════════════════════════════ */
+        .token-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .chip {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 8px 16px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--blue);
+            transition: transform 0.2s, border-color 0.2s;
+            position: relative;
+        }
+
+        .chip:hover {
+            transform: translateY(-3px);
+            border-color: var(--blue);
+        }
+
+        .chip-idx {
+            position: absolute;
+            top: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--accent);
+            color: #fff;
+            font-size: 9px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 100px;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       POS TAGGING — TABLE
+    ═══════════════════════════════════════════════════════════ */
+        .pos-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+
+        .pos-table th {
+            text-align: left;
+            padding: 10px 14px;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .pos-table td {
+            padding: 11px 14px;
+            border-bottom: 1px solid rgba(42, 48, 72, 0.5);
+        }
+
+        .pos-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .pos-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .pos-word {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+            color: var(--blue);
+        }
+
+        .pos-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 100px;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
+        /* POS color coding */
+        .pos-VERB,
+        .pos-AUX {
+            background: rgba(251, 191, 36, 0.15);
+            color: #fbbf24;
+        }
+
+        .pos-NOUN,
+        .pos-PROPN {
+            background: rgba(56, 189, 248, 0.15);
+            color: #38bdf8;
+        }
+
+        .pos-PRON {
+            background: rgba(167, 139, 250, 0.15);
+            color: #a78bfa;
+        }
+
+        .pos-ADJ {
+            background: rgba(34, 197, 94, 0.15);
+            color: #22c55e;
+        }
+
+        .pos-ADV {
+            background: rgba(52, 211, 153, 0.15);
+            color: #34d399;
+        }
+
+        .pos-ADP {
+            background: rgba(248, 113, 113, 0.15);
+            color: #f87171;
+        }
+
+        .pos-DET {
+            background: rgba(156, 163, 175, 0.15);
+            color: #9ca3af;
+        }
+
+        .pos-default {
+            background: rgba(148, 163, 184, 0.1);
+            color: #94a3b8;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       DEPENDENCY PARSING
+    ═══════════════════════════════════════════════════════════ */
+        .dep-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+
+        .dep-table th {
+            text-align: left;
+            padding: 10px 14px;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .dep-table td {
+            padding: 11px 14px;
+            border-bottom: 1px solid rgba(42, 48, 72, 0.5);
+            vertical-align: middle;
+        }
+
+        .dep-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .dep-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .dep-word {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+            color: var(--accent2);
+        }
+
+        .dep-head {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 600;
+            color: var(--green);
+        }
+
+        .dep-label {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 100px;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
+        .dep-ROOT {
+            background: rgba(251, 191, 36, 0.2);
+            color: #fbbf24;
+        }
+
+        .dep-nsubj {
+            background: rgba(56, 189, 248, 0.2);
+            color: #38bdf8;
+        }
+
+        .dep-dobj {
+            background: rgba(34, 197, 94, 0.2);
+            color: #22c55e;
+        }
+
+        .dep-pobj {
+            background: rgba(167, 139, 250, 0.2);
+            color: #a78bfa;
+        }
+
+        .dep-prep {
+            background: rgba(248, 113, 113, 0.2);
+            color: #f87171;
+        }
+
+        .dep-aux {
+            background: rgba(52, 211, 153, 0.2);
+            color: #34d399;
+        }
+
+        .dep-det {
+            background: rgba(156, 163, 175, 0.2);
+            color: #9ca3af;
+        }
+
+        .dep-amod {
+            background: rgba(251, 146, 60, 0.2);
+            color: #fb923c;
+        }
+
+        .dep-other {
+            background: rgba(148, 163, 184, 0.1);
+            color: #94a3b8;
+        }
+
+        /* Dependency Tree Visualization */
+        #dep-tree {
+            margin-top: 24px;
+            overflow-x: auto;
+        }
+
+        #dep-tree h4 {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 16px;
+        }
+
+        #dep-svg-wrap {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 20px;
+            overflow-x: auto;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       GRAMMAR CHECKING
+    ═══════════════════════════════════════════════════════════ */
+        .highlight-sentence {
+            font-size: 1.1rem;
+            line-height: 2;
+        }
+
+        .err-word {
+            color: var(--red);
+            text-decoration: underline wavy var(--red);
+            font-weight: 600;
+            cursor: help;
+        }
+
+        .ok-word {
+            color: var(--green);
+            font-weight: 600;
+        }
+
+        .no-error-banner {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: var(--green-bg);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            border-radius: var(--radius-sm);
+            padding: 16px 20px;
+            margin-bottom: 16px;
+            color: var(--green);
+            font-weight: 600;
+        }
+
+        .no-error-banner svg {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+
+        .error-card {
+            background: var(--red-bg);
+            border: 1px solid rgba(248, 113, 113, 0.25);
+            border-radius: var(--radius-sm);
+            padding: 18px 20px;
+            margin-bottom: 12px;
+        }
+
+        .error-card-type {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--red);
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .error-card-body {
+            font-size: 0.88rem;
+            color: var(--text-dim);
+        }
+
+        .error-card-body strong {
+            color: var(--text);
+        }
+
+        .correction-box {
+            background: var(--green-bg);
+            border: 1px solid rgba(34, 197, 94, 0.25);
+            border-radius: var(--radius-sm);
+            padding: 18px 22px;
+            margin-top: 16px;
+        }
+
+        .correction-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--green);
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .correction-sentence {
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: var(--green);
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       SECTION DIVIDERS
+    ═══════════════════════════════════════════════════════════ */
+        .section-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 16px;
+        }
+
+        .section-label .pill {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            padding: 3px 10px;
+            border-radius: 100px;
+        }
+
+        .pill-blue {
+            background: var(--blue-bg);
+            color: var(--blue);
+        }
+
+        .pill-yellow {
+            background: var(--yellow-bg);
+            color: var(--yellow);
+        }
+
+        .pill-purple {
+            background: rgba(167, 139, 250, 0.15);
+            color: var(--accent2);
+        }
+
+        .pill-red {
+            background: var(--red-bg);
+            color: var(--red);
+        }
+
+        .section-label hr {
+            flex: 1;
+            border: none;
+            border-top: 1px solid var(--border);
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       FOOTER
+    ═══════════════════════════════════════════════════════════ */
+        footer {
+            text-align: center;
+            padding: 32px 0;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+            border-top: 1px solid var(--border);
+            margin-top: 40px;
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+       RESPONSIVE
+    ═══════════════════════════════════════════════════════════ */
+        @media (max-width: 640px) {
+            .input-row {
+                flex-direction: column;
+            }
+
+            #analyze-btn {
+                width: 100%;
+                justify-content: center;
+            }
+
+            .card {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Decorative background orbs -->
+    <div class="bg-orb o1"></div>
+    <div class="bg-orb o2"></div>
+
+    <div class="container">
+
+        <!-- ── HEADER ─────────────────────────────────────────────── -->
+        <header>
+            <div class="badge">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+                </svg>
+                NLP Project — Dependency Parsing
+            </div>
+            <h1>Grammar Checker</h1>
+            <p class="subtitle">
+                Analyze any sentence step-by-step using spaCy's dependency parser —
+                from tokenization to grammar correction.
+            </p>
+        </header>
+
+        <!-- ── THEORY SECTION ─────────────────────────────────────── -->
+        <div class="card">
+            <div class="card-title"><span class="dot"></span> Dependency Relations Theory</div>
+
+            <div class="theory-def" style="margin-bottom: 24px;">
+                "Dependency parsing identifies grammatical relationships (dependencies) between words in a sentence. Below are the key relations you'll see in our textbook-style analysis."
+            </div>
+
+            <div class="steps-grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px;">
+                <div class="step-card">
+                    <div class="step-title" style="color:var(--blue); font-size:0.95rem; border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:10px;">Clausal Relations</div>
+                    <ul style="list-style:none; font-size:0.85rem; color:var(--text-dim); line-height:1.7;">
+                        <li><strong style="color:var(--blue)">nsubj</strong> &rarr; Nominal Subject</li>
+                        <li><strong style="color:var(--blue)">dobj</strong> &rarr; Direct Object</li>
+                        <li><strong style="color:var(--blue)">iobj</strong> &rarr; Indirect Object</li>
+                        <li><strong style="color:var(--blue)">ccomp</strong> &rarr; Clausal Complement</li>
+                        <li><strong style="color:var(--blue)">xcomp</strong> &rarr; Open Clausal Complement</li>
+                    </ul>
+                </div>
+                <div class="step-card">
+                    <div class="step-title" style="color:var(--green); font-size:0.95rem; border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:10px;">Nominal Modifiers</div>
+                    <ul style="list-style:none; font-size:0.85rem; color:var(--text-dim); line-height:1.7;">
+                        <li><strong style="color:var(--green)">nmod</strong> &rarr; Nominal Modifier</li>
+                        <li><strong style="color:var(--green)">amod</strong> &rarr; Adjectival Modifier</li>
+                        <li><strong style="color:var(--green)">det</strong> &rarr; Determiner</li>
+                        <li><strong style="color:var(--green)">case</strong> &rarr; Preposition marker</li>
+                    </ul>
+                </div>
+                <div class="step-card">
+                    <div class="step-title" style="color:var(--yellow); font-size:0.95rem; border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:10px;">Other</div>
+                    <ul style="list-style:none; font-size:0.85rem; color:var(--text-dim); line-height:1.7;">
+                        <li><strong style="color:var(--yellow)">ROOT</strong> &rarr; Main verb</li>
+                        <li><strong style="color:var(--yellow)">prep</strong> &rarr; Prepositional modifier</li>
+                        <li><strong style="color:var(--yellow)">pobj</strong> &rarr; Object of preposition</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="example-box" style="margin-top: 24px; text-align: center; background: rgba(0,0,0,0.2);">
+                <h4>Textbook Example: "I prefer the morning flight through Denver"</h4>
+                <div id="static-example-tree" style="margin-top: 16px; min-height: 120px; overflow-x: auto; display: flex; align-items: center; justify-content: center;">
+                     <div class="spinner" id="example-spinner" style="display:inline-block; border-color:var(--text-muted); border-top-color:var(--accent); width:24px; height:24px;"></div>
+                     <span style="display:inline-block; margin-left:10px; font-size:0.8rem; color:var(--text-muted);">Generating textbook diagram...</span>
+                </div>
+           </div>
+        </div>
+
+        <!-- ── INPUT SECTION ──────────────────────────────────────── -->
+        <div class="card">
+            <div class="card-title"><span class="dot"></span> Enter a Sentence to Analyze</div>
+
+            <div class="input-row">
+                <div class="input-wrap">
+                    <textarea id="sentence" placeholder='Try: "She go to school" or type your own sentence…'
+                        rows="2"></textarea>
+                    <div class="try-pills">
+                        <span class="try-pill" onclick="setSentence('She go to school')">She go to school</span>
+                        <span class="try-pill" onclick="setSentence('She eats food')">She eats food</span>
+                        <span class="try-pill" onclick="setSentence('He running fast in the park')">He running
+                            fast</span>
+                        <span class="try-pill" onclick="setSentence('The cat sat on the mat')">The cat sat on the
+                            mat</span>
+                        <span class="try-pill" onclick="setSentence('They is playing cricket')">They is playing
+                            cricket</span>
+                    </div>
+                </div>
+                <button id="analyze-btn" onclick="analyze()">
+                    <span id="btn-text">Analyze</span>
+                    <div class="spinner" id="spinner"></div>
+                    <svg id="btn-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        stroke-width="2.5">
+                        <path d="M5 12h14M12 5l7 7-7 7" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- ── RESULTS ────────────────────────────────────────────── -->
+        <div id="results">
+
+            <!-- Step 1: Tokenization -->
+            <div class="card">
+                <div class="section-label">
+                    <span class="pill pill-blue">Step 1</span>
+                    Tokenization
+                    <hr />
+                </div>
+                <div id="tokens-out" class="token-chips"></div>
+            </div>
+
+            <!-- Step 2: POS Tagging -->
+            <div class="card">
+                <div class="section-label">
+                    <span class="pill pill-yellow">Step 2</span>
+                    POS Tagging (Part-of-Speech)
+                    <hr />
+                </div>
+                <table class="pos-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Word</th>
+                            <th>POS Tag</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody id="pos-out"></tbody>
+                </table>
+            </div>
+
+            <!-- Step 3: Dependency Parsing -->
+            <div class="card">
+                <div class="section-label">
+                    <span class="pill pill-purple">Step 3</span>
+                    Dependency Parsing
+                    <hr />
+                </div>
+                <table class="dep-table">
+                    <thead>
+                        <tr>
+                            <th>Word</th>
+                            <th>Dep Label</th>
+                            <th>Head Word</th>
+                            <th>Description</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dep-out"></tbody>
+                </table>
+
+                <!-- Visual tree -->
+                <div id="dep-tree">
+                    <h4>Dependency Tree Visualization</h4>
+                    <div id="dep-svg-wrap"></div>
+                </div>
+            </div>
+
+            <!-- Step 4: Grammar Checking -->
+            <div class="card">
+                <div class="section-label">
+                    <span class="pill pill-red">Step 4</span>
+                    Grammar Checking
+                    <hr />
+                </div>
+
+                <!-- Highlighted original sentence -->
+                <div style="margin-bottom:20px;">
+                    <div
+                        style="font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;">
+                        Input Sentence</div>
+                    <div id="highlighted-sentence" class="highlight-sentence"></div>
+                </div>
+
+                <!-- Error cards -->
+                <div id="errors-out"></div>
+
+                <!-- Corrected sentence -->
+                <div id="correction-out"></div>
+            </div>
+
+        </div><!-- /#results -->
+
+    </div><!-- /.container -->
+
+    <footer>
+        <strong>Grammar Checker</strong> — Dependency Parsing NLP &nbsp;|&nbsp;
+        Built with Python · spaCy · Vanilla JS · No frameworks
+    </footer>
+
+    <script>
+        /* ═══════════════════════════════════════════════════════════
+           UTILITIES
+        ═══════════════════════════════════════════════════════════ */
+        function setSentence(txt) {
+            document.getElementById('sentence').value = txt;
+            document.getElementById('sentence').focus();
+        }
+
+        function getPosClass(pos) {
+            const map = {
+                VERB: 'pos-VERB', AUX: 'pos-AUX', NOUN: 'pos-NOUN', PROPN: 'pos-PROPN',
+                PRON: 'pos-PRON', ADJ: 'pos-ADJ', ADV: 'pos-ADV', ADP: 'pos-ADP', DET: 'pos-DET'
+            };
+            return map[pos] || 'pos-default';
+        }
+        function getDepClass(dep) {
+            const map = {
+                ROOT: 'dep-ROOT', nsubj: 'dep-nsubj', dobj: 'dep-dobj', pobj: 'dep-pobj',
+                prep: 'dep-prep', aux: 'dep-aux', det: 'dep-det', amod: 'dep-amod'
+            };
+            return map[dep] || 'dep-other';
+        }
+
+        /* ═══════════════════════════════════════════════════════════
+           MAIN ANALYZE FUNCTION
+        ═══════════════════════════════════════════════════════════ */
+        async function analyze() {
+            const sentence = document.getElementById('sentence').value.trim();
+            if (!sentence) { alert('Please enter a sentence first.'); return; }
+
+            // Loading state
+            const btn = document.getElementById('analyze-btn');
+            const spinner = document.getElementById('spinner');
+            const icon = document.getElementById('btn-icon');
+            const btnTxt = document.getElementById('btn-text');
+            btn.disabled = true;
+            spinner.style.display = 'block';
+            icon.style.display = 'none';
+            btnTxt.textContent = 'Analyzing…';
+
+            try {
+                const resp = await fetch('/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sentence })
+                });
+                const data = await resp.json();
+                if (data.error) { alert('Error: ' + data.error); return; }
+                renderResults(data, sentence);
+            } catch (e) {
+                alert('Could not reach server. Is main.py running?\n' + e);
+            } finally {
+                btn.disabled = false;
+                spinner.style.display = 'none';
+                icon.style.display = 'inline';
+                btnTxt.textContent = 'Analyze';
+            }
+        }
+
+        /* Allow Enter key to submit */
+        document.getElementById('sentence').addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); analyze(); }
+        });
+
+        /* ═══════════════════════════════════════════════════════════
+           RENDER RESULTS
+        ═══════════════════════════════════════════════════════════ */
+        function renderResults(data, sentence) {
+            renderTokens(data.tokens);
+            renderPOS(data.pos_tags);
+            renderDeps(data.dependencies, data.displacy_svg);
+            renderGrammar(data.grammar, sentence);
+
+            const results = document.getElementById('results');
+            results.style.display = 'block';
+            // Smooth scroll to results
+            setTimeout(() => results.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+        }
+
+        /* ── Step 1: Tokenization ─────────────────── */
+        function renderTokens(tokens) {
+            const out = document.getElementById('tokens-out');
+            out.innerHTML = tokens.map((t, i) =>
+                `<div class="chip" title="Token index: ${t.index}">
+       <div class="chip-idx">${i}</div>
+       ${escHtml(t.text)}
+     </div>`
+            ).join('');
+        }
+
+        /* ── Step 2: POS Tagging ──────────────────── */
+        function renderPOS(tags) {
+            const tbody = document.getElementById('pos-out');
+            tbody.innerHTML = tags.map((t, i) =>
+                `<tr>
+       <td style="color:var(--text-muted);font-size:.8rem">${i + 1}</td>
+       <td class="pos-word">${escHtml(t.word)}</td>
+       <td><span class="pos-badge ${getPosClass(t.pos)}">${t.pos}</span></td>
+       <td style="color:var(--text-dim);font-size:.85rem">${escHtml(t.description)}</td>
+     </tr>`
+            ).join('');
+        }
+
+        /* ── Step 3: Dependency Parsing ───────────── */
+        function renderDeps(deps, displacySvg) {
+            // Table
+            const tbody = document.getElementById('dep-out');
+            tbody.innerHTML = deps.map(d =>
+                `<tr>
+       <td class="dep-word">${escHtml(d.word)}</td>
+       <td><span class="dep-label ${getDepClass(d.dep)}">${d.dep}</span></td>
+       <td class="dep-head">${d.dep === 'ROOT' ? '—' : escHtml(d.head)}</td>
+       <td style="color:var(--text-dim);font-size:.85rem">${escHtml(d.description)}</td>
+     </tr>`
+            ).join('');
+
+            // Set the displacy SVG
+            const wrap = document.getElementById('dep-svg-wrap');
+            if (displacySvg) {
+                wrap.innerHTML = displacySvg;
+            } else {
+                wrap.innerHTML = '<span style="color:var(--text-muted)">Diagram unavailable.</span>';
+            }
+        }
+
+        /* ── Step 4: Grammar Checking ─────────────── */
+        function renderGrammar(grammar, sentence) {
+            const { errors, corrected_sentence, error_words, correct_words, has_errors } = grammar;
+
+            // Highlighted sentence
+            const hlDiv = document.getElementById('highlighted-sentence');
+            const words = sentence.split(' ');
+            hlDiv.innerHTML = words.map(w => {
+                const cleanW = w.replace(/[^a-zA-Z]/g, '').toLowerCase();
+                if (error_words.some(e => e.toLowerCase() === cleanW || e.toLowerCase() === w.toLowerCase())) {
+                    return `<span class="err-word" title="Grammar error detected">${escHtml(w)}</span>`;
+                }
+                return escHtml(w);
+            }).join(' ');
+
+            // Errors
+            const errOut = document.getElementById('errors-out');
+            if (!has_errors) {
+                errOut.innerHTML = `
+      <div class="no-error-banner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+          <polyline points="22 4 12 14.01 9 11.01"/>
+        </svg>
+        No grammar errors detected! The sentence looks correct.
+      </div>`;
+            } else {
+                errOut.innerHTML = errors.map(e => `
+      <div class="error-card">
+        <div class="error-card-type">⚠️ ${escHtml(e.type)}</div>
+        <div class="error-card-body">
+          Error word: <strong>"${escHtml(e.error_word)}"</strong> →
+          Suggestion: <strong style="color:var(--green)">"${escHtml(e.suggestion)}"</strong><br/>
+          <span style="margin-top:6px;display:block;">${escHtml(e.explanation)}</span>
+        </div>
+      </div>`).join('');
+            }
+
+            // Corrected sentence
+            const corrOut = document.getElementById('correction-out');
+            if (has_errors) {
+                const corrWords = corrected_sentence.split(' ');
+                const origWords = sentence.split(' ');
+                const corrHtml = corrWords.map((w, i) => {
+                    const orig = origWords[i] || '';
+                    if (w !== orig) return `<span class="ok-word">${escHtml(w)}</span>`;
+                    return escHtml(w);
+                }).join(' ');
+                corrOut.innerHTML = `
+      <div class="correction-box">
+        <div class="correction-label">✅ Corrected Sentence</div>
+        <div class="correction-sentence">${corrHtml}</div>
+      </div>`;
+            } else {
+                corrOut.innerHTML = `
+      <div class="correction-box">
+        <div class="correction-label">✅ Original Sentence</div>
+        <div class="correction-sentence">${escHtml(sentence)}</div>
+      </div>`;
+            }
+        }
+
+        /* ── HTML escape ──────────────────────────── */
+        function escHtml(str) {
+            return String(str)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        
+        /* ── INITIAL LOAD ─────────────────────────── */
+        // Load the static example textbook diagram on startup
+        window.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const response = await fetch('/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ sentence: 'I prefer the morning flight through Denver' })
+                });
+                const data = await response.json();
+                if (data && data.displacy_svg) {
+                    document.getElementById('static-example-tree').innerHTML = data.displacy_svg;
+                }
+            } catch (err) {
+                console.error('Failed to load example diagram:', err);
+                document.getElementById('static-example-tree').innerHTML = '<span style="color:var(--red)">Failed to load diagram. Is the server running?</span>';
+            }
+        });
+    </script>
+</body>
+
+</html>
